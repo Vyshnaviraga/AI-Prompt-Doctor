@@ -15,7 +15,6 @@ st.set_page_config(
 
 # --------------------------------------------------
 # API KEY
-# Works locally + on Streamlit Cloud
 # --------------------------------------------------
 
 try:
@@ -46,6 +45,114 @@ analyze = st.button(
 )
 
 # --------------------------------------------------
+# DEMO ANALYSIS
+# --------------------------------------------------
+
+def demo_analysis(prompt):
+
+    prompt_lower = prompt.lower()
+
+    # Example 1
+    if "explain os" in prompt_lower or "explain operating system" in prompt_lower:
+
+        return {
+            "overall_score": 2,
+            "criteria": {
+                "role": 0,
+                "clarity": 5,
+                "context": 0,
+                "specificity": 2,
+                "constraints": 0,
+                "output_format": 0,
+                "examples": 0
+            },
+            "what_is_good": [
+                "The topic is short and easy to identify.",
+                "The user clearly wants an explanation."
+            ],
+            "what_is_missing": [
+                "The target audience is not defined.",
+                "The depth and scope are unclear.",
+                "No output format or examples are requested."
+            ],
+            "how_to_improve": [
+                "Specify that OS means Operating System.",
+                "Mention who the explanation is for.",
+                "Ask for examples and a clear structure."
+            ],
+            "improved_prompt":
+                "Act as a Computer Science teacher. Explain what an Operating System is to a beginner. Use simple language, give a real-world analogy, explain 4 main functions, and provide 3 examples. Keep the explanation under 300 words.",
+            "why_better":
+                "It removes ambiguity and gives the AI a clear audience, structure, examples, and length."
+        }
+
+    # Example 2
+    if "dsa" in prompt_lower:
+
+        return {
+            "overall_score": 3,
+            "criteria": {
+                "role": 5,
+                "clarity": 6,
+                "context": 3,
+                "specificity": 3,
+                "constraints": 0,
+                "output_format": 0,
+                "examples": 0
+            },
+            "what_is_good": [
+                "The topic is clearly related to DSA.",
+                "The task can be understood."
+            ],
+            "what_is_missing": [
+                "Difficulty level is not specified.",
+                "No programming language is mentioned.",
+                "No response format or evaluation rules are given."
+            ],
+            "how_to_improve": [
+                "Specify the target difficulty.",
+                "Choose a programming language.",
+                "Define how the answer should be evaluated."
+            ],
+            "improved_prompt":
+                "Act as a technical interviewer. Give me one DSA question at a time at LeetCode Easy to Medium difficulty. Use Java. Wait for my answer before giving feedback. Evaluate correctness, time complexity, space complexity, and edge cases.",
+            "why_better":
+                "It defines the role, difficulty, language, interaction flow, and evaluation criteria."
+        }
+
+    # Generic demo
+    return {
+        "overall_score": 4,
+        "criteria": {
+            "role": 0,
+            "clarity": 6,
+            "context": 2,
+            "specificity": 4,
+            "constraints": 0,
+            "output_format": 0,
+            "examples": 0
+        },
+        "what_is_good": [
+            "The main task is understandable."
+        ],
+        "what_is_missing": [
+            "The target audience is unclear.",
+            "No specific output format is requested.",
+            "No constraints or examples are provided."
+        ],
+        "how_to_improve": [
+            "Define the role of the AI.",
+            "Specify the target audience.",
+            "Describe the expected output."
+        ],
+        "improved_prompt":
+            "Act as an expert teacher. Complete the requested task for a beginner using simple language. Organize the answer with clear headings, practical examples, and concise explanations.",
+        "why_better":
+            "It gives the AI more context, a clear audience, and instructions for how the answer should be structured."
+    }
+
+
+# --------------------------------------------------
 # ANALYZE
 # --------------------------------------------------
 
@@ -55,13 +162,20 @@ if analyze:
         st.warning("Please enter a prompt.")
         st.stop()
 
-    if not api_key:
-        st.error("Gemini API key not found.")
-        st.stop()
+    result = None
+    demo_mode = False
 
-    client = genai.Client(api_key=api_key)
+    # --------------------------------------------------
+    # TRY GEMINI
+    # --------------------------------------------------
 
-    analysis_prompt = f"""
+    if api_key:
+
+        try:
+
+            client = genai.Client(api_key=api_key)
+
+            analysis_prompt = f"""
 You are an expert Prompt Engineering mentor.
 
 Analyze this prompt:
@@ -117,33 +231,48 @@ Rules:
 - The improved prompt must be complete and ready to use.
 """
 
+            response = client.models.generate_content(
+                model="gemini-3.6-flash",
+                contents=analysis_prompt
+            )
+
+            text = response.text.strip()
+
+            if text.startswith("```"):
+                text = text.replace("```json", "")
+                text = text.replace("```", "")
+                text = text.strip()
+
+            result = json.loads(text)
+
+        except Exception as e:
+
+            # Gemini quota exceeded
+            if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+
+                demo_mode = True
+                result = demo_analysis(user_prompt)
+
+            else:
+
+                st.error(f"Something went wrong: {e}")
+                st.stop()
+
+    else:
+
+        demo_mode = True
+        result = demo_analysis(user_prompt)
+
     # --------------------------------------------------
-    # GEMINI
+    # DEMO MODE NOTICE
     # --------------------------------------------------
 
-    try:
+    if demo_mode:
 
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents=analysis_prompt
+        st.info(
+            "🎮 Demo Mode — Gemini's free API quota is currently unavailable. "
+            "You're viewing a built-in Prompt Doctor example."
         )
-
-        text = response.text.strip()
-
-        if text.startswith("```"):
-            text = text.replace("```json", "")
-            text = text.replace("```", "")
-            text = text.strip()
-
-        result = json.loads(text)
-
-    except json.JSONDecodeError:
-        st.error("The AI returned an unexpected response. Please try again.")
-        st.stop()
-
-    except Exception as e:
-        st.error(f"Something went wrong: {e}")
-        st.stop()
 
     # --------------------------------------------------
     # SCORE
@@ -237,14 +366,18 @@ Rules:
     ]
 
     if weak:
+
         st.subheader("🎯 Focus Areas")
+
         st.info(
             "You should improve: "
             + " • ".join(weak)
         )
 
     if strong:
+
         st.subheader("💪 Strong Areas")
+
         st.success(
             "You're doing well with: "
             + " • ".join(strong)
@@ -291,9 +424,12 @@ Rules:
 
     st.subheader("✨ Improved Prompt")
 
-    st.code(
-        result["improved_prompt"],
-        language="text"
+    st.text_area(
+        "Ready-to-use prompt",
+        value=result["improved_prompt"],
+        height=220,
+        disabled=True,
+        label_visibility="collapsed"
     )
 
     # --------------------------------------------------
@@ -301,4 +437,5 @@ Rules:
     # --------------------------------------------------
 
     with st.expander("💡 Why is this better?"):
+
         st.write(result["why_better"])
